@@ -1,0 +1,19 @@
+{
+  "name": "voice-tutor-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android/iOS app shell for the AI English Voice Tutor. The app connects to the tutor server running on your PC.",
+  "type": "module",
+  "scripts": {
+    "prepare-www": "node scripts/prepare-www.mjs",
+    "patch-native": "node scripts/patch-native.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.3.8",
+    "@capacitor/core": "8.3.8",
+    "@capacitor/ios": "8.3.8"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.8"
+  }
+}

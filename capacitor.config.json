@@ -1,0 +1,16 @@
+{
+  "appId": "app.voicetutor.english",
+  "appName": "Voice Tutor",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "ios": {
+    "contentInset": "never",
+    "limitsNavigationsToAppBoundDomains": false
+  }
+}

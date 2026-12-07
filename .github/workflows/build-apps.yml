@@ -1,0 +1,111 @@
+# Builds the Voice Tutor phone apps for free on GitHub Actions (public repo = free macOS minutes).
+#   - Android: debug-signed APK, installs directly.
+#   - iOS: UNSIGNED IPA. Install it with Sideloadly or AltStore using a free Apple ID
+#     (Apple requires every app to be signed; free signatures last 7 days).
+name: Build APK + IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apps
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
+      - name: Prepare web bundle + Android project
+        run: |
+          npm run prepare-www
+          npx cap add android
+          npm run patch-native
+          npx cap sync android
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Collect APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk VoiceTutor.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoiceTutor-android
+          path: VoiceTutor.apk
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Use the newest Xcode on the runner
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
+          xcodebuild -version
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
+      - name: Prepare web bundle + iOS project
+        run: |
+          npm run prepare-www
+          npx cap add ios
+          npm run patch-native
+          npx cap sync ios
+      - name: Build unsigned app
+        run: |
+          if [ -d ios/App/App.xcworkspace ] && [ -f ios/App/Podfile ]; then
+            TARGET="-workspace ios/App/App.xcworkspace"
+          else
+            TARGET="-project ios/App/App.xcodeproj"
+          fi
+          xcodebuild $TARGET -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+      - name: Package IPA
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry VoiceTutor-unsigned.ipa Payload
+          ls -la VoiceTutor-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoiceTutor-ios
+          path: VoiceTutor-unsigned.ipa
+
+  release:
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release delete latest --repo "$REPO" --yes --cleanup-tag || true
+          gh release create latest dist/VoiceTutor.apk dist/VoiceTutor-unsigned.ipa --repo "$REPO" \
+            --title "Voice Tutor apps (latest build)" \
+            --notes "Android: download VoiceTutor.apk on the phone and open it (allow 'install unknown apps'). iPhone/iPad: install VoiceTutor-unsigned.ipa with Sideloadly or AltStore and a free Apple ID (re-sign every 7 days). Both apps connect to the tutor running on your PC: start START_TUTOR.bat and enter the http://<PC-IP>:3210 address shown there."
