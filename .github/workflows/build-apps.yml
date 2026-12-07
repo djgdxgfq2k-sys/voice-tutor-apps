@@ -65,7 +65,8 @@ jobs:
       - name: Prepare web bundle + iOS project
         run: |
           npm run prepare-www
-          npx cap add ios
+          # CocoaPods builds Capacitor from node_modules (the SPM mirror lacks some npm versions).
+          npx cap add ios --packagemanager CocoaPods
           npm run patch-native
           npx cap sync ios
       - name: Build unsigned app
